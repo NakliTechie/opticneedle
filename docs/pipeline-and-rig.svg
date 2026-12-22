@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" role="img" aria-label="OpticNeedle deterministic optical vinyl pipeline and Vinyl + Lazy Susan test rig">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#151b26"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.03"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+    </marker>
+  </defs>
+
+  <!-- Outer card -->
+  <rect width="1120" height="620" rx="18" fill="url(#bg)" stroke="#2b3446" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="38" y="48" fill="#38bdf8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="13" font-weight="700" letter-spacing="1.6">OPTICNEEDLE · ZERO-AI OPTICAL VINYL READER</text>
+  <text x="38" y="80" fill="#f0f4fa" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="26" font-weight="700">How It Reads Grooves — and How to Test It on a Lazy Susan</text>
+
+  <!-- SECTION 1: PIPELINE -->
+  <rect x="34" y="102" width="1052" height="200" rx="12" fill="#111620" stroke="#252e40"/>
+  <text x="54" y="128" fill="#94a3b8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">1. DETERMINISTIC SIGNAL PIPELINE (100% LOCAL IN BROWSER)</text>
+
+  <!-- Box 1: Macro Frame -->
+  <rect x="54" y="144" width="215" height="138" rx="10" fill="#182030" stroke="#334155"/>
+  <text x="68" y="168" fill="#38bdf8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="13" font-weight="700">A. Macro Capture</text>
+  <!-- Mini groove stripes -->
+  <g transform="translate(68,178)">
+    <rect width="187" height="50" rx="5" fill="#090c12" stroke="#2a3548"/>
+    <path d="M4,12 Q40,10 80,13 T183,12" stroke="#cbd5e1" stroke-width="2" fill="none" opacity="0.55"/>
+    <path d="M4,25 Q30,21 55,28 T115,24 T183,26" stroke="#f8fafc" stroke-width="2.4" fill="none" opacity="0.9"/>
+    <path d="M4,38 Q45,40 90,37 T183,39" stroke="#cbd5e1" stroke-width="2" fill="none" opacity="0.55"/>
+    <rect x="6" y="17" width="175" height="16" fill="none" stroke="#38bdf8" stroke-dasharray="4 3" stroke-width="1.3"/>
+  </g>
+  <text x="68" y="248" fill="#cbd5e1" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11.5">Live rear camera, 60fps</text>
+  <text x="68" y="264" fill="#94a3b8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11.5">video, or 48MP macro still</text>
+
+  <line x1="274" y1="212" x2="306" y2="212" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrow)"/>
+
+  <!-- Box 2: Slit-scan stitch -->
+  <rect x="314" y="144" width="215" height="138" rx="10" fill="#182030" stroke="#334155"/>
+  <text x="328" y="168" fill="#38bdf8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="13" font-weight="700">B. Slit-Scan Stitch (Δx)</text>
+  <g transform="translate(328,178)">
+    <rect width="187" height="50" rx="5" fill="#090c12" stroke="#2a3548"/>
+    <rect x="8" y="10" width="96" height="13" rx="3" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8"/>
+    <text x="16" y="20" fill="#bae6fd" font-family="ui-monospace,monospace" font-size="10">Frame k-1</text>
+    <rect x="62" y="27" width="116" height="13" rx="3" fill="#4ade80" fill-opacity="0.22" stroke="#4ade80"/>
+    <text x="70" y="37" fill="#bbf7d0" font-family="ui-monospace,monospace" font-size="10">Frame k (+Δx)</text>
+  </g>
+  <text x="328" y="248" fill="#cbd5e1" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11.5">1D phase-correlation locks</text>
+  <text x="328" y="264" fill="#94a3b8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11.5">uneven hand-spin speed</text>
+
+  <line x1="534" y1="212" x2="566" y2="212" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrow)"/>
+
+  <!-- Box 3: Sub-pixel tracker -->
+  <rect x="574" y="144" width="215" height="138" rx="10" fill="#182030" stroke="#334155"/>
+  <text x="588" y="168" fill="#38bdf8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="13" font-weight="700">C. Sub-Pixel Trace y(x)</text>
+  <g transform="translate(588,178)">
+    <rect width="187" height="50" rx="5" fill="#090c12" stroke="#2a3548"/>
+    <path d="M6,25 L22,19 L36,31 L52,16 L68,34 L84,20 L102,29 L118,15 L134,33 L152,21 L168,28 L181,23" stroke="#38bdf8" stroke-width="2.2" fill="none"/>
+    <circle cx="52" cy="16" r="3" fill="#f59e0b"/>
+    <circle cx="118" cy="15" r="3" fill="#f59e0b"/>
+  </g>
+  <text x="588" y="248" fill="#cbd5e1" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11.5">3-point parabolic peak fit</text>
+  <text x="588" y="264" fill="#94a3b8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11.5">down to ~2–3 μm resolution</text>
+
+  <line x1="794" y1="212" x2="826" y2="212" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrow)"/>
+
+  <!-- Box 4: RIAA + WebAudio -->
+  <rect x="834" y="144" width="232" height="138" rx="10" fill="#182030" stroke="#4ade80" stroke-opacity="0.65"/>
+  <text x="848" y="168" fill="#4ade80" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="13" font-weight="700">D. RIAA EQ &amp; Audio</text>
+  <g transform="translate(848,178)">
+    <rect width="204" height="50" rx="5" fill="#090c12" stroke="#2a3548"/>
+    <path d="M8,25 C18,6 26,44 36,25 C46,10 54,40 64,25 C74,4 82,46 92,25 C102,12 110,38 120,25 C130,8 138,42 148,25 C158,14 166,36 176,25 C184,18 190,32 196,25" stroke="#4ade80" stroke-width="2" fill="none"/>
+  </g>
+  <text x="848" y="248" fill="#cbd5e1" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11.5">Resample via v = 2π·r·RPM/60</text>
+  <text x="848" y="264" fill="#94a3b8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11.5">RIAA de-emphasis → Play / .WAV</text>
+
+  <!-- SECTION 2: LAZY SUSAN TEST RIG -->
+  <rect x="34" y="320" width="1052" height="266" rx="12" fill="#111620" stroke="#252e40"/>
+  <text x="54" y="346" fill="#f59e0b" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">2. PHYSICAL FIELD TEST RIG (VINYL RECORD + LAZY SUSAN + PHONE)</text>
+
+  <!-- Left: Side-view optical diagram -->
+  <rect x="54" y="362" width="540" height="206" rx="10" fill="#151c2a" stroke="#273247"/>
+  <text x="70" y="384" fill="#e2e8f0" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="12.5" font-weight="700">Side View — Raking Light &amp; Rigid Mount</text>
+
+  <!-- Table surface -->
+  <line x1="72" y1="538" x2="574" y2="538" stroke="#475569" stroke-width="2"/>
+
+  <!-- Lazy Susan base -->
+  <rect x="260" y="522" width="220" height="14" rx="4" fill="#475569"/>
+  <rect x="330" y="514" width="80" height="8" rx="2" fill="#64748b"/>
+  <!-- Vinyl record -->
+  <rect x="236" y="505" width="268" height="9" rx="3" fill="#0f172a" stroke="#94a3b8" stroke-width="1.2"/>
+  <rect x="344" y="504" width="52" height="10" rx="2" fill="#dc2626"/>
+  <text x="370" y="556" fill="#94a3b8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11" text-anchor="middle">Lazy Susan — spin slowly (~2–3 cm/s, 1 turn / 20s)</text>
+
+  <!-- Stack of books -->
+  <rect x="498" y="472" width="70" height="22" rx="3" fill="#334155" stroke="#64748b"/>
+  <rect x="502" y="494" width="66" height="22" rx="3" fill="#1e293b" stroke="#64748b"/>
+  <rect x="496" y="516" width="72" height="22" rx="3" fill="#334155" stroke="#64748b"/>
+  <text x="533" y="465" fill="#94a3b8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="10.5" text-anchor="middle">Book stack</text>
+
+  <!-- Phone resting on books over outer third of vinyl -->
+  <rect x="424" y="454" width="114" height="16" rx="4" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+  <circle cx="442" cy="462" r="4" fill="#38bdf8"/>
+  <!-- Camera FOV cone -->
+  <polygon points="442,470 420,505 464,505" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-dasharray="3 2" stroke-width="1"/>
+  <text x="458" y="446" fill="#38bdf8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11" font-weight="600">Phone 2–4 cm above outer third (r≈11 cm)</text>
+
+  <!-- Side flashlight / raking light -->
+  <rect x="86" y="468" width="58" height="18" rx="4" fill="#334155" stroke="#f59e0b" stroke-width="1.5" transform="rotate(14 115 477)"/>
+  <polygon points="142,478 465,505 465,512 140,492" fill="url(#beam)"/>
+  <line x1="152" y1="484" x2="290" y2="497" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrowAmber)"/>
+  <text x="76" y="452" fill="#f59e0b" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="11" font-weight="700">15–30° raking side light</text>
+  <text x="76" y="466" fill="#94a3b8" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="10.5">(overhead lights OFF)</text>
+
+  <!-- Right: Checklist summary -->
+  <rect x="614" y="362" width="452" height="206" rx="10" fill="#151c2a" stroke="#273247"/>
+  <text x="632" y="384" fill="#e2e8f0" font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="12.5" font-weight="700">5-Step Quick Test Checklist</text>
+
+  <g font-family="-apple-system,Segoe UI,Inter,sans-serif" font-size="12" fill="#cbd5e1">
+    <text x="632" y="410"><tspan fill="#f59e0b" font-weight="700">1. Light:</tspan> Desk lamp / 2nd phone LED at 15–30° across grooves.</text>
+    <text x="632" y="436"><tspan fill="#38bdf8" font-weight="700">2. Mount:</tspan> Prop phone rigidly 2–4 cm up; grooves horizontal.</text>
+    <text x="632" y="462"><tspan fill="#38bdf8" font-weight="700">3. Measure:</tspan> Check frame width with a ruler (~15–25 mm).</text>
+    <text x="632" y="488"><tspan fill="#4ade80" font-weight="700">4. Scan:</tspan> Tap Live Camera → Start Scan → turn slowly 5–10 s.</text>
+    <text x="632" y="514"><tspan fill="#4ade80" font-weight="700">5. Decode:</tspan> Stop &amp; Decode → Play Groove Audio or save .WAV.</text>
+    <text x="632" y="548" fill="#94a3b8" font-size="11">Tip: If Safari won't macro-focus at 3 cm, record a 5–10s macro clip in</text>
+    <text x="632" y="562" fill="#94a3b8" font-size="11">the native iPhone Camera app and open it with the Video button.</text>
+  </g>
+</svg>
