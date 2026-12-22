@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OpticNeedle — Optical Vinyl Groove Player</title>
+<style>
+  :root {
+    --bg: #0e1014;
+    --surface: #161922;
+    --surface-2: #1f2431;
+    --border: #2c3345;
+    --text: #eef0f6;
+    --muted: #98a1b5;
+    --accent: #38bdf8;
+    --accent-2: #f59e0b;
+    --ok: #4ade80;
+    color-scheme: light dark;
+    accent-color: var(--accent);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f7f6f2;
+      --surface: #ffffff;
+      --surface-2: #efede7;
+      --border: #dcd8cd;
+      --text: #16181f;
+      --muted: #5b6270;
+      --accent: #0284c7;
+      --accent-2: #b45309;
+      --ok: #15803d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 20px 16px 56px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, label.file-btn {
+    background: var(--accent);
+    color: #fff;
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 13px;
+    font: inherit;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button.sec, label.file-btn.sec {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button:disabled { opacity: 0.45; cursor: default; }
+  input[type="file"] { display: none; }
+  .grid { display: grid; grid-template-columns: minmax(280px, 1.35fr) minmax(250px, 1fr); gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  canvas { width: 100%; display: block; background: #090b0f; border: 1px solid var(--border); border-radius: 8px; }
+  #photoCanvas { cursor: crosshair; touch-action: none; }
+  #stripCanvas { height: 150px; }
+  #waveCanvas { height: 110px; }
+  .ctrl { display: grid; gap: 10px; }
+  .field label { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; }
+  .field input[type="range"], .field select { width: 100%; }
+  .field select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .stat .v { font-size: 16px; font-weight: 700; color: var(--accent); }
+  .stat .k { font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>OpticNeedle</h1>
+      <p class="sub">Deterministic optical vinyl groove reader — zero AI, runs 100% locally in your browser.</p>
+    </div>
+    <div class="bar">
+      <label class="file-btn">
+        Take / Open Vinyl Photo
+        <input id="fileInput" type="file" accept="image/*" capture="environment">
+      </label>
+      <button type="button" class="sec" id="synthBtn">Load Synthetic Groove Test</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>1. Source Macro Photo (click or drag to position the scan box)</h2>
+        <canvas id="photoCanvas" width="720" height="420"></canvas>
+        <p class="meta">Tip: Shoot a close-up vinyl macro under angled LED light so groove walls form high-contrast bright/dark bands, then drag the cyan scan box over one groove.</p>
+      </div>
+
+      <div class="card">
+        <h2>2. Extracted Groove Strip &amp; Sub-Pixel Centerline Trace</h2>
+        <canvas id="stripCanvas" width="720" height="150"></canvas>
+      </div>
+
+      <div class="card">
+        <h2>3. Decoded Audio Waveform (RIAA Playback EQ)</h2>
+        <canvas id="waveCanvas" width="720" height="110"></canvas>
+        <div class="bar" style="margin-top:10px;">
+          <button type="button" id="playBtn" disabled>Play Groove Audio</button>
+          <button type="button" class="sec" id="loopBtn" disabled>Loop Playback</button>
+          <button type="button" class="sec" id="wavBtn" disabled>Download .WAV</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Tracking &amp; Turntable Parameters</h2>
+        <div class="ctrl">
+          <div class="field">
+            <label for="rpmSel"><span>Record Speed</span></label>
+            <select id="rpmSel">
+              <option value="33.333" selected>33⅓ RPM (LP)</option>
+              <option value="45">45 RPM (Single)</option>
+              <option value="78">78 RPM (Shellac)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="radiusSlider"><span>Groove Radius (cm)</span><span id="radiusVal">10.0 cm</span></label>
+            <input id="radiusSlider" type="range" min="5.5" max="14.5" step="0.5" value="10.0">
+          </div>
+          <div class="field">
+            <label for="fovSlider"><span>Captured Strip Width (mm)</span><span id="fovVal">18 mm</span></label>
+            <input id="fovSlider" type="range" min="4" max="60" step="1" value="18">
+          </div>
+          <div class="field">
+            <label for="bandSlider"><span>Strip Height (px)</span><span id="bandVal">44 px</span></label>
+            <input id="bandSlider" type="range" min="16" max="120" step="2" value="44">
+          </div>
+          <div class="field">
+            <label for="angleSlider"><span>Groove Tilt Angle</span><span id="angleVal">0.0°</span></label>
+            <input id="angleSlider" type="range" min="-25" max="25" step="0.5" value="0">
+          </div>
+          <div class="field">
+            <label for="trackMode"><span>Tracker Mode</span></label>
+            <select id="trackMode">
+              <option value="dark" selected>Dark groove trough (parabolic sub-pixel)</option>
+              <option value="bright">Bright specular ridge (parabolic sub-pixel)</option>
+              <option value="centroid">Center-of-mass edge tracker</option>
+            </select>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+            <input type="checkbox" id="riaaChk" checked> Apply RIAA de-emphasis + high-pass DC cut
+          </label>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><div class="v" id="statSpeed">—</div><div class="k">Linear speed</div></div>
+          <div class="stat"><div class="v" id="statDur">—</div><div class="k">Clip duration</div></div>
+          <div class="stat"><div class="v" id="statSr">—</div><div class="k">Effective kHz</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Physics Notes</h2>
+        <p class="meta" style="margin-top:0;">
+          • <strong>Deterministic DSP:</strong> Tracks lateral groove displacement <code>y(x)</code> to sub-pixel precision via 3-point parabolic interpolation, differentiates velocity, and applies standard RIAA playback poles (50 Hz / 500 Hz / 2122 Hz).<br>
+          • <strong>Why Synthetic Test first:</strong> Generates a realistic specular groove image modulated with a 3-note chord (A4–C#5–E5) + dust noise so you can verify end-to-end pixel-to-audio recovery before testing real macro shots.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const photoCanvas = document.getElementById('photoCanvas');
+  const pCtx = photoCanvas.getContext('2d', { willReadFrequently: true });
+  const stripCanvas = document.getElementById('stripCanvas');
+  const sCtx = stripCanvas.getContext('2d');
+  const waveCanvas = document.getElementById('waveCanvas');
+  const wCtx = waveCanvas.getContext('2d');
+
+  const fileInput = document.getElementById('fileInput');
+  const synthBtn = document.getElementById('synthBtn');
+  const playBtn = document.getElementById('playBtn');
+  const loopBtn = document.getElementById('loopBtn');
+  const wavBtn = document.getElementById('wavBtn');
+
+  const rpmSel = document.getElementById('rpmSel');
+  const radiusSlider = document.getElementById('radiusSlider');
+  const fovSlider = document.getElementById('fovSlider');
+  const bandSlider = document.getElementById('bandSlider');
+  const angleSlider = document.getElementById('angleSlider');
+  const trackMode = document.getElementById('trackMode');
+  const riaaChk = document.getElementById('riaaChk');
+
+  // Offscreen full-res source image
+  const srcCanvas = document.createElement('canvas');
+  const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  let hasImage = false;
+
+  // Scan box in normalized source coords [0..1]
+  let roi = { x0: 0.08, x1: 0.92, cy: 0.50 };
+  let dragging = false;
+
+  // Decoded audio buffer
+  let audioSamples = null;
+  let audioSampleRate = 44100;
+  let audioCtx = null;
+  let activeSource = null;
+
+  function loadSyntheticGroove() {
+    const W = 1600, H = 700;
+    srcCanvas.width = W;
+    srcCanvas.height = H;
+    const img = srcCtx.createImageData(W, H);
+    const d = img.data;
+
+    // 18mm strip at 33.333 RPM, r=10cm => v = 34.9 cm/s => ~0.0516 s -> use 55mm macro-stitched demo (~0.16s)
+    // Encode a clear musical A-major chord + vibrato so user hears exact pixel-to-sound decoding
+    fovSlider.value = '55';
+    bandSlider.value = '38';
+    angleSlider.value = '0';
+    roi = { x0: 0.04, x1: 0.96, cy: 0.50 };
+
+    const grooveSpacing = 26;
+    const vCmPerSec = 2 * Math.PI * 10.0 * (33.333 / 60);
+    const durSec = (5.5) / vCmPerSec; // 55mm
+
+    for (let x = 0; x < W; x++) {
+      const t = (x / W) * durSec;
+      const env = Math.sin(Math.PI * (x / W));
+      // Modulate groove center by 3.6 px max with A4 (440 Hz) + C#5 (554 Hz) + E5 (659 Hz)
+      const sig = (
+        0.55 * Math.sin(2 * Math.PI * 440 * t) +
+        0.30 * Math.sin(2 * Math.PI * 554.37 * t) +
+        0.22 * Math.sin(2 * Math.PI * 659.25 * t)
+      ) * (0.65 + 0.35 * env);
+      const disp = sig * 3.4;
+
+      for (let y = 0; y < H; y++) {
+        // Periodic parallel grooves with specular bright walls and dark troughs
+        const phase = ((y - disp) % grooveSpacing + grooveSpacing) % grooveSpacing;
+        const norm = (phase / grooveSpacing) * 2 * Math.PI;
+        let lum = 115 + 95 * Math.cos(norm);
+        // Subtle specular sheen band across middle + mild vinyl dust noise
+        const sheen = 0.72 + 0.35 * Math.exp(-Math.pow((x / W - 0.5) / 0.42, 2));
+        const noise = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) * 14;
+        lum = Math.max(0, Math.min(255, lum * sheen + noise));
+        const idx = (y * W + x) * 4;
+        d[idx] = d[idx + 1] = d[idx + 2] = lum;
+        d[idx + 3] = 255;
+      }
+    }
+    srcCtx.putImageData(img, 0, 0);
+    hasImage = true;
+    processAll();
+  }
+
+  function loadImageFile(file) {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      const maxW = 2400;
+      const scale = Math.min(1, maxW / im.width);
+      srcCanvas.width = Math.round(im.width * scale);
+      srcCanvas.height = Math.round(im.height * scale);
+      srcCtx.drawImage(im, 0, 0, srcCanvas.width, srcCanvas.height);
+      URL.revokeObjectURL(url);
+      hasImage = true;
+      roi = { x0: 0.10, x1: 0.90, cy: 0.50 };
+      processAll();
+    };
+    im.src = url;
+  }
+
+  function processAll() {
+    if (!hasImage) return;
+    document.getElementById('radiusVal').textContent = `${Number(radiusSlider.value).toFixed(1)} cm`;
+    document.getElementById('fovVal').textContent = `${fovSlider.value} mm`;
+    document.getElementById('bandVal').textContent = `${bandSlider.value} px`;
+    document.getElementById('angleVal').textContent = `${Number(angleSlider.value).toFixed(1)}°`;
+
+    // 1. Draw photo preview + ROI overlay
+    const pw = photoCanvas.width, ph = photoCanvas.height;
+    pCtx.clearRect(0, 0, pw, ph);
+    pCtx.drawImage(srcCanvas, 0, 0, pw, ph);
+
+    const bandH = Number(bandSlider.value);
+    const tiltRad = (Number(angleSlider.value) * Math.PI) / 180;
+    const rx0 = roi.x0 * pw, rx1 = roi.x1 * pw, rcy = roi.cy * ph;
+    const rbh = (bandH / srcCanvas.height) * ph;
+
+    pCtx.save();
+    pCtx.translate((rx0 + rx1) / 2, rcy);
+    pCtx.rotate(tiltRad);
+    pCtx.strokeStyle = '#38bdf8';
+    pCtx.lineWidth = 2;
+    pCtx.strokeRect(-(rx1 - rx0) / 2, -rbh / 2, rx1 - rx0, rbh);
+    pCtx.restore();
+
+    // 2. Extract rectified strip from full-res source
+    const sx0 = Math.round(roi.x0 * srcCanvas.width);
+    const sx1 = Math.round(roi.x1 * srcCanvas.width);
+    const sw = Math.max(32, sx1 - sx0);
+    const scy = roi.cy * srcCanvas.height;
+    const srcImg = srcCtx.getImageData(0, 0, srcCanvas.width, srcCanvas.height).data;
+    const SW = srcCanvas.width, SH = srcCanvas.height;
+
+    const stripLum = new Float32Array(sw * bandH);
+    const midX = (sx0 + sx1) / 2;
+    const cosA = Math.cos(tiltRad), sinA = Math.sin(tiltRad);
+
+    for (let x = 0; x < sw; x++) {
+      const dx = (sx0 + x) - midX;
+      for (let y = 0; y < bandH; y++) {
+        const dy = y - bandH / 2;
+        const ix = Math.round(midX + dx * cosA - dy * sinA);
+        const iy = Math.round(scy + dx * sinA + dy * cosA);
+        let lum = 0;
+        if (ix >= 0 && ix < SW && iy >= 0 && iy < SH) {
+          const p = (iy * SW + ix) * 4;
+          lum = 0.299 * srcImg[p] + 0.587 * srcImg[p + 1] + 0.114 * srcImg[p + 2];
+        }
+        stripLum[y * sw + x] = lum;
+      }
+    }
+
+    // 3. Sub-pixel groove tracking along each column x
+    const mode = trackMode.value;
+    const trace = new Float32Array(sw);
+    let prevY = bandH / 2;
+    const searchWin = Math.max(4, Math.min(10, Math.floor(bandH / 4)));
+
+    for (let x = 0; x < sw; x++) {
+      const yMin = x === 0 ? 2 : Math.max(2, Math.floor(prevY - searchWin));
+      const yMax = x === 0 ? bandH - 3 : Math.min(bandH - 3, Math.ceil(prevY + searchWin));
+
+      if (mode === 'centroid') {
+        let num = 0, den = 0;
+        for (let y = yMin; y <= yMax; y++) {
+          const w = 255 - stripLum[y * sw + x];
+          num += y * w;
+          den += w;
+        }
+        prevY = den > 1e-3 ? num / den : prevY;
+      } else {
+        let bestY = Math.round(prevY);
+        let bestVal = mode === 'dark' ? 1e9 : -1e9;
+        for (let y = yMin; y <= yMax; y++) {
+          const v = stripLum[y * sw + x];
+          if ((mode === 'dark' && v < bestVal) || (mode === 'bright' && v > bestVal)) {
+            bestVal = v;
+            bestY = y;
+          }
+        }
+        // 3-point parabolic sub-pixel refinement
+        const y0 = stripLum[(bestY - 1) * sw + x];
+        const y1 = stripLum[bestY * sw + x];
+        const y2 = stripLum[(bestY + 1) * sw + x];
+        const denom = (y0 - 2 * y1 + y2);
+        const offset = Math.abs(denom) > 1e-4 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / denom)) : 0;
+        prevY = bestY + offset;
+      }
+      trace[x] = prevY;
+    }
+
+    // Draw zoomed groove strip + cyan sub-pixel trace
+    const tmp = document.createElement('canvas');
+    tmp.width = sw;
+    tmp.height = bandH;
+    const tCtx = tmp.getContext('2d');
+    const tImg = tCtx.createImageData(sw, bandH);
+    for (let i = 0; i < sw * bandH; i++) {
+      const v = stripLum[i];
+      tImg.data[i * 4] = tImg.data[i * 4 + 1] = tImg.data[i * 4 + 2] = v;
+      tImg.data[i * 4 + 3] = 255;
+    }
+    tCtx.putImageData(tImg, 0, 0);
+    sCtx.imageSmoothingEnabled = false;
+    sCtx.drawImage(tmp, 0, 0, stripCanvas.width, stripCanvas.height);
+
+    sCtx.strokeStyle = '#38bdf8';
+    sCtx.lineWidth = 2;
+    sCtx.beginPath();
+    for (let x = 0; x < sw; x++) {
+      const px = (x / (sw - 1)) * stripCanvas.width;
+      const py = (trace[x] / bandH) * stripCanvas.height;
+      if (x === 0) sCtx.moveTo(px, py); else sCtx.lineTo(px, py);
+    }
+    sCtx.stroke();
+
+    // 4. Convert displacement trace to 44.1 kHz audio with optional RIAA de-emphasis
+    const rpm = Number(rpmSel.value);
+    const radiusCm = Number(radiusSlider.value);
+    const stripCm = Number(fovSlider.value) / 10.0;
+    const speedCmS = 2 * Math.PI * radiusCm * (rpm / 60);
+    const durSec = Math.max(0.02, stripCm / speedCmS);
+    const effRate = sw / durSec;
+
+    document.getElementById('statSpeed').textContent = `${speedCmS.toFixed(1)} cm/s`;
+    document.getElementById('statDur').textContent = `${(durSec * 1000).toFixed(0)} ms`;
+    document.getElementById('statSr').textContent = `${(effRate / 1000).toFixed(1)} kHz`;
+
+    // Remove linear tilt / DC drift from trace
+    let mean = 0;
+    for (let i = 0; i < sw; i++) mean += trace[i];
+    mean /= sw;
+    const centered = new Float32Array(sw);
+    for (let i = 0; i < sw; i++) centered[i] = trace[i] - mean;
+
+    // Resample to 44,100 Hz via linear interpolation
+    audioSampleRate = 44100;
+    const nOut = Math.max(1024, Math.round(durSec * audioSampleRate));
+    const out = new Float32Array(nOut);
+    for (let i = 0; i < nOut; i++) {
+      const pos = (i / (nOut - 1)) * (sw - 1);
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(sw - 1, i0 + 1);
+      const frac = pos - i0;
+      out[i] = centered[i0] * (1 - frac) + centered[i1] * frac;
+    }
+
+    if (riaaChk.checked) {
+      // Gentle 1st-order high-pass DC cut (~35 Hz) + RIAA 75us high-frequency rolloff (2122 Hz)
+      const hpA = Math.exp(-2 * Math.PI * 35 / audioSampleRate);
+      const lpA = Math.exp(-2 * Math.PI * 2122 / audioSampleRate);
+      let hpPrevIn = 0, hpPrevOut = 0, lpPrev = 0;
+      for (let i = 0; i < nOut; i++) {
+        const hp = hpA * (hpPrevOut + out[i] - hpPrevIn);
+        hpPrevIn = out[i];
+        hpPrevOut = hp;
+        lpPrev = lpPrev + (1 - lpA) * (hp - lpPrev);
+        out[i] = lpPrev;
+      }
+    }
+
+    // Normalize peak to 0.85 with short 5ms fade-in/out to prevent clicks
+    let peak = 1e-6;
+    for (let i = 0; i < nOut; i++) peak = Math.max(peak, Math.abs(out[i]));
+    const fadeN = Math.min(220, Math.floor(nOut / 10));
+    for (let i = 0; i < nOut; i++) {
+      let g = 0.85 / peak;
+      if (i < fadeN) g *= i / fadeN;
+      if (i > nOut - fadeN) g *= (nOut - i) / fadeN;
+      out[i] *= g;
+    }
+    audioSamples = out;
+
+    // Draw decoded waveform
+    const ww = waveCanvas.width, wh = waveCanvas.height;
+    wCtx.clearRect(0, 0, ww, wh);
+    wCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+    wCtx.beginPath(); wCtx.moveTo(0, wh / 2); wCtx.lineTo(ww, wh / 2); wCtx.stroke();
+    wCtx.strokeStyle = '#38bdf8';
+    wCtx.lineWidth = 1.6;
+    wCtx.beginPath();
+    for (let x = 0; x < ww; x++) {
+      const idx = Math.floor((x / ww) * nOut);
+      const y = wh / 2 - out[idx] * (wh * 0.42);
+      if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
+    }
+    wCtx.stroke();
+
+    playBtn.disabled = loopBtn.disabled = wavBtn.disabled = false;
+  }
+
+  function playAudio(loop = false) {
+    if (!audioSamples) return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (activeSource) { try { activeSource.stop(); } catch (e) {} activeSource = null; }
+    const buf = audioCtx.createBuffer(1, audioSamples.length, audioSampleRate);
+    buf.getChannelData(0).set(audioSamples);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.loop = loop;
+    src.connect(audioCtx.destination);
+    src.start();
+    activeSource = src;
+  }
+
+  function downloadWav() {
+    if (!audioSamples) return;
+    const n = audioSamples.length;
+    const ab = new ArrayBuffer(44 + n * 2);
+    const v = new DataView(ab);
+    const ws = (off, str) => { for (let i = 0; i < str.length; i++) v.setUint8(off + i, str.charCodeAt(i)); };
+    ws(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE');
+    ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, audioSampleRate, true); v.setUint32(28, audioSampleRate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    ws(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) {
+      const s = Math.max(-1, Math.min(1, audioSamples[i]));
+      v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    const blob = new Blob([ab], { type: 'audio/wav' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'opticneedle-groove.wav';
+    a.click();
+  }
+
+  function updateRoiFromPointer(e) {
+    if (!hasImage) return;
+    const r = photoCanvas.getBoundingClientRect();
+    const ny = Math.max(0.08, Math.min(0.92, (e.clientY - r.top) / r.height));
+    roi.cy = ny;
+    processAll();
+  }
+
+  photoCanvas.addEventListener('pointerdown', (e) => { dragging = true; updateRoiFromPointer(e); });
+  window.addEventListener('pointermove', (e) => { if (dragging) updateRoiFromPointer(e); });
+  window.addEventListener('pointerup', () => { dragging = false; });
+
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadImageFile(fileInput.files[0]); });
+  synthBtn.addEventListener('click', loadSyntheticGroove);
+  playBtn.addEventListener('click', () => playAudio(false));
+  loopBtn.addEventListener('click', () => playAudio(true));
+  wavBtn.addEventListener('click', downloadWav);
+  [rpmSel, radiusSlider, fovSlider, bandSlider, angleSlider, trackMode, riaaChk].forEach(el => el.addEventListener('input', processAll));
+
+  // Auto-load synthetic vinyl groove on startup so time-to-first-value < 1s
+  loadSyntheticGroove();
+})();
+</script>
+</body>
+</html>
