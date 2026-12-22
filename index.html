@@ -188,6 +188,18 @@
           • <strong>Why Synthetic Test first:</strong> Generates a realistic specular groove image modulated with a 3-note chord (A4–C#5–E5) + dust noise so you can verify end-to-end pixel-to-audio recovery before testing real macro shots.
         </p>
       </div>
+
+      <div class="card">
+        <h2>Field Test Guide: Vinyl + Lazy Susan</h2>
+        <ol class="meta" style="margin:0;padding-left:18px;display:grid;gap:6px;color:var(--text);">
+          <li><strong>Raking side light (90% of the result):</strong> Turn off overhead lights. Place a desk lamp or a second phone's flashlight low and to the side (15–30° above the vinyl) aimed across the grooves so one wall gleams bright silver and the other drops dark.</li>
+          <li><strong>Rigid mount:</strong> Prop the phone on books or a mug 2–4 cm above the outer third of the record (<code>r ≈ 10–12 cm</code>) with grooves running horizontally across the screen. Do not hand-hold — even 1 mm of shake sounds like bass rumble.</li>
+          <li><strong>Measure strip width:</strong> Hold a ruler next to the vinyl for 2 seconds to check how many mm span the frame (typically 15–25 mm in macro) and set <strong>Captured Strip Width</strong> and <strong>Groove Radius</strong> to match.</li>
+          <li><strong>Spin very slowly (~1/10th speed):</strong> Turn the lazy Susan smoothly by hand at ~2–3 cm/s (one full turn in ~20 s) so frames stay sharp. Because stitching tracks pixel shift <code>Δx</code>, slow spinning still plays back at normal pitch.</li>
+          <li><strong>Lock the trace:</strong> Tap <strong>Live Camera</strong> and check Panel 2 — you want crisp horizontal stripes with the cyan trace hugging <em>one</em> stripe. Narrow <strong>Strip Height</strong> (24–32 px) or toggle <strong>Tracker Mode</strong> if it jumps, then tap <strong>Start Scan</strong> → turn 5–10 s → <strong>Stop &amp; Decode</strong>.</li>
+          <li><strong>iOS macro tip:</strong> If Safari's live camera stays on the wide lens and will not focus at 3 cm, record a 5–10 s 1080p/4K 60 fps macro video in the native Camera app (lock focus, pull exposure slightly down) and load it with <strong>Video</strong>.</li>
+        </ol>
+      </div>
     </div>
   </div>
 </div>
