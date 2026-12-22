@@ -94,20 +94,27 @@
       <p class="sub">Deterministic optical vinyl groove reader — zero AI, runs 100% locally in your browser.</p>
     </div>
     <div class="bar">
-      <label class="file-btn">
-        Take / Open Vinyl Photo
+      <button type="button" id="camBtn">Live Camera</button>
+      <button type="button" class="sec" id="scanBtn" style="display:none;">Start Scan</button>
+      <label class="file-btn sec">
+        Photo
         <input id="fileInput" type="file" accept="image/*" capture="environment">
       </label>
-      <button type="button" class="sec" id="synthBtn">Load Synthetic Groove Test</button>
+      <label class="file-btn sec">
+        Video
+        <input id="videoInput" type="file" accept="video/*">
+      </label>
+      <button type="button" class="sec" id="synthBtn">Synth Photo</button>
+      <button type="button" class="sec" id="synthVidBtn">Synth Spin (2s)</button>
     </div>
   </header>
 
   <div class="grid">
     <div>
       <div class="card">
-        <h2>1. Source Macro Photo (click or drag to position the scan box)</h2>
+        <h2>1. Source Macro Photo / Video Frame (drag to position scan box)</h2>
         <canvas id="photoCanvas" width="720" height="420"></canvas>
-        <p class="meta">Tip: Shoot a close-up vinyl macro under angled LED light so groove walls form high-contrast bright/dark bands, then drag the cyan scan box over one groove.</p>
+        <p class="meta" id="statusMeta">Tip: Shoot a 5–10s macro video (1080p or 4K 60fps) while slowly turning the record under a steady phone, or drop a macro photo.</p>
       </div>
 
       <div class="card">
@@ -194,8 +201,13 @@
   const waveCanvas = document.getElementById('waveCanvas');
   const wCtx = waveCanvas.getContext('2d');
 
+  const camBtn = document.getElementById('camBtn');
+  const scanBtn = document.getElementById('scanBtn');
   const fileInput = document.getElementById('fileInput');
+  const videoInput = document.getElementById('videoInput');
   const synthBtn = document.getElementById('synthBtn');
+  const synthVidBtn = document.getElementById('synthVidBtn');
+  const statusMeta = document.getElementById('statusMeta');
   const playBtn = document.getElementById('playBtn');
   const loopBtn = document.getElementById('loopBtn');
   const wavBtn = document.getElementById('wavBtn');
@@ -527,8 +539,400 @@
   window.addEventListener('pointermove', (e) => { if (dragging) updateRoiFromPointer(e); });
   window.addEventListener('pointerup', () => { dragging = false; });
 
-  fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadImageFile(fileInput.files[0]); });
+  function extractTraceFromSrcCanvas() {
+    const bandH = Number(bandSlider.value);
+    const tiltRad = (Number(angleSlider.value) * Math.PI) / 180;
+    const sx0 = Math.round(roi.x0 * srcCanvas.width);
+    const sx1 = Math.round(roi.x1 * srcCanvas.width);
+    const sw = Math.max(32, sx1 - sx0);
+    const scy = roi.cy * srcCanvas.height;
+    const srcImg = srcCtx.getImageData(0, 0, srcCanvas.width, srcCanvas.height).data;
+    const SW = srcCanvas.width, SH = srcCanvas.height;
+
+    const stripLum = new Float32Array(sw * bandH);
+    const midX = (sx0 + sx1) / 2;
+    const cosA = Math.cos(tiltRad), sinA = Math.sin(tiltRad);
+
+    for (let x = 0; x < sw; x++) {
+      const dx = (sx0 + x) - midX;
+      for (let y = 0; y < bandH; y++) {
+        const dy = y - bandH / 2;
+        const ix = Math.round(midX + dx * cosA - dy * sinA);
+        const iy = Math.round(scy + dx * sinA + dy * cosA);
+        let lum = 0;
+        if (ix >= 0 && ix < SW && iy >= 0 && iy < SH) {
+          const p = (iy * SW + ix) * 4;
+          lum = 0.299 * srcImg[p] + 0.587 * srcImg[p + 1] + 0.114 * srcImg[p + 2];
+        }
+        stripLum[y * sw + x] = lum;
+      }
+    }
+
+    const mode = trackMode.value;
+    const trace = new Float32Array(sw);
+    let prevY = bandH / 2;
+    const searchWin = Math.max(4, Math.min(10, Math.floor(bandH / 4)));
+
+    for (let x = 0; x < sw; x++) {
+      const yMin = x === 0 ? 2 : Math.max(2, Math.floor(prevY - searchWin));
+      const yMax = x === 0 ? bandH - 3 : Math.min(bandH - 3, Math.ceil(prevY + searchWin));
+      if (mode === 'centroid') {
+        let num = 0, den = 0;
+        for (let y = yMin; y <= yMax; y++) {
+          const w = 255 - stripLum[y * sw + x];
+          num += y * w;
+          den += w;
+        }
+        prevY = den > 1e-3 ? num / den : prevY;
+      } else {
+        let bestY = Math.round(prevY);
+        let bestVal = mode === 'dark' ? 1e9 : -1e9;
+        for (let y = yMin; y <= yMax; y++) {
+          const v = stripLum[y * sw + x];
+          if ((mode === 'dark' && v < bestVal) || (mode === 'bright' && v > bestVal)) {
+            bestVal = v;
+            bestY = y;
+          }
+        }
+        const y0 = stripLum[(bestY - 1) * sw + x];
+        const y1 = stripLum[bestY * sw + x];
+        const y2 = stripLum[(bestY + 1) * sw + x];
+        const denom = (y0 - 2 * y1 + y2);
+        const offset = Math.abs(denom) > 1e-4 ? Math.max(-0.5, Math.min(0.5, 0.5 * (y0 - y2) / denom)) : 0;
+        prevY = bestY + offset;
+      }
+      trace[x] = prevY;
+    }
+
+    // Center trace around 0
+    let mean = 0;
+    for (let i = 0; i < sw; i++) mean += trace[i];
+    mean /= sw;
+    const centered = new Float32Array(sw);
+    for (let i = 0; i < sw; i++) centered[i] = trace[i] - mean;
+    return { sw, bandH, stripLum, trace, centered };
+  }
+
+  function estimateShift1D(prev, curr) {
+    // 1D normalized cross-correlation to find how many pixels the groove shifted between consecutive frames
+    const n = Math.min(prev.length, curr.length);
+    const maxShift = Math.min(Math.floor(n * 0.65), 420);
+    const minShift = 2;
+    let bestShift = 0, bestScore = -1e9;
+    // Check both forward (+shift) and reverse (-shift) motion
+    for (const sign of [1, -1]) {
+      for (let s = minShift; s <= maxShift; s += 2) {
+        const len = n - s;
+        let dot = 0, e1 = 0, e2 = 0;
+        for (let i = 0; i < len; i += 2) {
+          const a = sign > 0 ? prev[i + s] : prev[i];
+          const b = sign > 0 ? curr[i] : curr[i + s];
+          dot += a * b;
+          e1 += a * a;
+          e2 += b * b;
+        }
+        const score = (e1 > 1e-6 && e2 > 1e-6) ? dot / Math.sqrt(e1 * e2) : -1;
+        if (score > bestScore) { bestScore = score; bestShift = sign * s; }
+      }
+    }
+    return { shift: bestShift, corr: bestScore };
+  }
+
+  function finalizeAudioFromTrace(centeredTrace, pxPerCm) {
+    const sw = centeredTrace.length;
+    const rpm = Number(rpmSel.value);
+    const radiusCm = Number(radiusSlider.value);
+    const speedCmS = 2 * Math.PI * radiusCm * (rpm / 60);
+    const totalCm = sw / pxPerCm;
+    const durSec = Math.max(0.02, totalCm / speedCmS);
+    const effRate = sw / durSec;
+
+    document.getElementById('statSpeed').textContent = `${speedCmS.toFixed(1)} cm/s`;
+    document.getElementById('statDur').textContent = durSec >= 1 ? `${durSec.toFixed(2)} s` : `${(durSec * 1000).toFixed(0)} ms`;
+    document.getElementById('statSr').textContent = `${(effRate / 1000).toFixed(1)} kHz`;
+
+    audioSampleRate = 44100;
+    const nOut = Math.max(1024, Math.round(durSec * audioSampleRate));
+    const out = new Float32Array(nOut);
+    for (let i = 0; i < nOut; i++) {
+      const pos = (i / (nOut - 1)) * (sw - 1);
+      const i0 = Math.floor(pos);
+      const i1 = Math.min(sw - 1, i0 + 1);
+      const frac = pos - i0;
+      out[i] = centeredTrace[i0] * (1 - frac) + centeredTrace[i1] * frac;
+    }
+
+    if (riaaChk.checked) {
+      const hpA = Math.exp(-2 * Math.PI * 35 / audioSampleRate);
+      const lpA = Math.exp(-2 * Math.PI * 2122 / audioSampleRate);
+      let hpPrevIn = 0, hpPrevOut = 0, lpPrev = 0;
+      for (let i = 0; i < nOut; i++) {
+        const hp = hpA * (hpPrevOut + out[i] - hpPrevIn);
+        hpPrevIn = out[i];
+        hpPrevOut = hp;
+        lpPrev = lpPrev + (1 - lpA) * (hp - lpPrev);
+        out[i] = lpPrev;
+      }
+    }
+
+    let peak = 1e-6;
+    for (let i = 0; i < nOut; i++) peak = Math.max(peak, Math.abs(out[i]));
+    const fadeN = Math.min(440, Math.floor(nOut / 10));
+    for (let i = 0; i < nOut; i++) {
+      let g = 0.85 / peak;
+      if (i < fadeN) g *= i / fadeN;
+      if (i > nOut - fadeN) g *= (nOut - i) / fadeN;
+      out[i] *= g;
+    }
+    audioSamples = out;
+
+    const ww = waveCanvas.width, wh = waveCanvas.height;
+    wCtx.clearRect(0, 0, ww, wh);
+    wCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+    wCtx.beginPath(); wCtx.moveTo(0, wh / 2); wCtx.lineTo(ww, wh / 2); wCtx.stroke();
+    wCtx.strokeStyle = '#38bdf8';
+    wCtx.lineWidth = 1.6;
+    wCtx.beginPath();
+    for (let x = 0; x < ww; x++) {
+      const idx = Math.floor((x / ww) * nOut);
+      const y = wh / 2 - out[idx] * (wh * 0.42);
+      if (x === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
+    }
+    wCtx.stroke();
+    playBtn.disabled = loopBtn.disabled = wavBtn.disabled = false;
+  }
+
+  async function processVideoFile(file) {
+    statusMeta.textContent = `Loading video ${file.name} (${(file.size / 1e6).toFixed(1)} MB)...`;
+    const url = URL.createObjectURL(file);
+    const vid = document.createElement('video');
+    vid.src = url;
+    vid.muted = true;
+    vid.playsInline = true;
+    await new Promise((res, rej) => { vid.onloadedmetadata = res; vid.onerror = rej; });
+
+    const maxW = 1400;
+    const scale = Math.min(1, maxW / vid.videoWidth);
+    srcCanvas.width = Math.round(vid.videoWidth * scale);
+    srcCanvas.height = Math.round(vid.videoHeight * scale);
+
+    const stepSec = 1 / 20; // sample 20 fps for fast browser slit-scan stitching
+    const maxDur = Math.min(vid.duration || 10, 15);
+    const totalFrames = Math.max(2, Math.floor(maxDur / stepSec));
+
+    let stitched = [];
+    let prevCentered = null;
+    let frameSw = 0;
+
+    for (let f = 0; f < totalFrames; f++) {
+      vid.currentTime = Math.min(maxDur, f * stepSec);
+      await new Promise(res => { vid.onseeked = res; });
+      srcCtx.drawImage(vid, 0, 0, srcCanvas.width, srcCanvas.height);
+      hasImage = true;
+
+      const { sw, bandH, stripLum, trace, centered } = extractTraceFromSrcCanvas();
+      frameSw = sw;
+
+      if (f === 0) {
+        pCtx.drawImage(srcCanvas, 0, 0, photoCanvas.width, photoCanvas.height);
+        for (let i = 0; i < sw; i++) stitched.push(centered[i]);
+      } else {
+        const { shift, corr } = estimateShift1D(prevCentered, centered);
+        const absShift = Math.abs(shift);
+        if (corr > 0.25 && absShift >= 2 && absShift < sw) {
+          const start = shift > 0 ? sw - absShift : 0;
+          const end = shift > 0 ? sw : absShift;
+          for (let i = start; i < end; i++) stitched.push(centered[i]);
+        }
+      }
+      prevCentered = centered;
+
+      if (f % 4 === 0 || f === totalFrames - 1) {
+        statusMeta.textContent = `Slit-scan stitching: frame ${f + 1}/${totalFrames} · ${stitched.length.toLocaleString()} groove pixels captured`;
+        // Draw latest strip preview
+        const tmp = document.createElement('canvas');
+        tmp.width = sw; tmp.height = bandH;
+        const tCtx = tmp.getContext('2d');
+        const tImg = tCtx.createImageData(sw, bandH);
+        for (let i = 0; i < sw * bandH; i++) {
+          const v = stripLum[i];
+          tImg.data[i * 4] = tImg.data[i * 4 + 1] = tImg.data[i * 4 + 2] = v;
+          tImg.data[i * 4 + 3] = 255;
+        }
+        tCtx.putImageData(tImg, 0, 0);
+        sCtx.imageSmoothingEnabled = false;
+        sCtx.drawImage(tmp, 0, 0, stripCanvas.width, stripCanvas.height);
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+
+    URL.revokeObjectURL(url);
+    const pxPerCm = frameSw / (Number(fovSlider.value) / 10.0);
+    finalizeAudioFromTrace(Float32Array.from(stitched), pxPerCm);
+    statusMeta.textContent = `Done: stitched ${totalFrames} video frames (${stitched.length.toLocaleString()} px). Tap Play Groove Audio or Download .WAV.`;
+  }
+
+  function runSyntheticSpinDemo() {
+    // Simulates 40 consecutive macro frames of a spinning LP playing a 2-second 4-note arpeggio (A4-C#5-E5-A5)
+    fovSlider.value = '20';
+    const pxPerCm = 600;
+    const speedCmS = 2 * Math.PI * Number(radiusSlider.value) * (Number(rpmSel.value) / 60);
+    const durSec = 2.0;
+    const totalPx = Math.round(durSec * speedCmS * pxPerCm);
+    const notes = [440, 554.37, 659.25, 880];
+    const stitched = new Float32Array(totalPx);
+    for (let i = 0; i < totalPx; i++) {
+      const t = (i / totalPx) * durSec;
+      const noteIdx = Math.min(3, Math.floor(t / 0.5));
+      const localT = t - noteIdx * 0.5;
+      const env = Math.sin(Math.PI * Math.min(1, localT / 0.5));
+      const f = notes[noteIdx];
+      stitched[i] = (0.7 * Math.sin(2 * Math.PI * f * t) + 0.25 * Math.sin(2 * Math.PI * f * 2 * t)) * env;
+    }
+    finalizeAudioFromTrace(stitched, pxPerCm);
+    statusMeta.textContent = `Synthetic 2.0 s spin demo loaded (${totalPx.toLocaleString()} stitched groove px across 40 simulated frames). Tap Play.`;
+  }
+
+  // Live camera slit-scan state
+  let camStream = null;
+  let camVideo = null;
+  let camRaf = null;
+  let camScanning = false;
+  let liveStitched = [];
+  let livePrevCentered = null;
+  let liveFrameSw = 0;
+  let liveFrameCount = 0;
+
+  function stopCamera() {
+    camScanning = false;
+    if (camRaf) { cancelAnimationFrame(camRaf); camRaf = null; }
+    if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+    camVideo = null;
+    camBtn.textContent = 'Live Camera';
+    scanBtn.style.display = 'none';
+    scanBtn.textContent = 'Start Scan';
+  }
+
+  function camLoop() {
+    if (!camVideo || !camStream) return;
+    if (camVideo.readyState >= 2) {
+      const maxW = 1280;
+      const sc = Math.min(1, maxW / camVideo.videoWidth);
+      const cw = Math.round(camVideo.videoWidth * sc);
+      const ch = Math.round(camVideo.videoHeight * sc);
+      if (srcCanvas.width !== cw || srcCanvas.height !== ch) {
+        srcCanvas.width = cw;
+        srcCanvas.height = ch;
+      }
+      srcCtx.drawImage(camVideo, 0, 0, cw, ch);
+      hasImage = true;
+
+      // Draw live camera preview + cyan ROI box
+      const pw = photoCanvas.width, ph = photoCanvas.height;
+      pCtx.drawImage(srcCanvas, 0, 0, pw, ph);
+      const bandH = Number(bandSlider.value);
+      const tiltRad = (Number(angleSlider.value) * Math.PI) / 180;
+      const rx0 = roi.x0 * pw, rx1 = roi.x1 * pw, rcy = roi.cy * ph;
+      const rbh = (bandH / srcCanvas.height) * ph;
+      pCtx.save();
+      pCtx.translate((rx0 + rx1) / 2, rcy);
+      pCtx.rotate(tiltRad);
+      pCtx.strokeStyle = camScanning ? '#4ade80' : '#38bdf8';
+      pCtx.lineWidth = 2.5;
+      pCtx.strokeRect(-(rx1 - rx0) / 2, -rbh / 2, rx1 - rx0, rbh);
+      pCtx.restore();
+
+      const { sw, stripLum, trace, centered } = extractTraceFromSrcCanvas();
+      liveFrameSw = sw;
+
+      // Update live zoomed groove strip + trace
+      const tmp = document.createElement('canvas');
+      tmp.width = sw; tmp.height = bandH;
+      const tCtx = tmp.getContext('2d');
+      const tImg = tCtx.createImageData(sw, bandH);
+      for (let i = 0; i < sw * bandH; i++) {
+        const v = stripLum[i];
+        tImg.data[i * 4] = tImg.data[i * 4 + 1] = tImg.data[i * 4 + 2] = v;
+        tImg.data[i * 4 + 3] = 255;
+      }
+      tCtx.putImageData(tImg, 0, 0);
+      sCtx.imageSmoothingEnabled = false;
+      sCtx.drawImage(tmp, 0, 0, stripCanvas.width, stripCanvas.height);
+      sCtx.strokeStyle = camScanning ? '#4ade80' : '#38bdf8';
+      sCtx.lineWidth = 2;
+      sCtx.beginPath();
+      for (let x = 0; x < sw; x++) {
+        const px = (x / (sw - 1)) * stripCanvas.width;
+        const py = (trace[x] / bandH) * stripCanvas.height;
+        if (x === 0) sCtx.moveTo(px, py); else sCtx.lineTo(px, py);
+      }
+      sCtx.stroke();
+
+      if (camScanning) {
+        liveFrameCount++;
+        if (!livePrevCentered) {
+          for (let i = 0; i < sw; i++) liveStitched.push(centered[i]);
+        } else {
+          const { shift, corr } = estimateShift1D(livePrevCentered, centered);
+          const absShift = Math.abs(shift);
+          if (corr > 0.25 && absShift >= 2 && absShift < sw) {
+            const start = shift > 0 ? sw - absShift : 0;
+            const end = shift > 0 ? sw : absShift;
+            for (let i = start; i < end; i++) liveStitched.push(centered[i]);
+          }
+        }
+        livePrevCentered = centered;
+        statusMeta.textContent = `Scanning live: ${liveFrameCount} frames · ${liveStitched.length.toLocaleString()} groove px captured (turn record slowly, then tap Stop & Decode)`;
+      }
+    }
+    camRaf = requestAnimationFrame(camLoop);
+  }
+
+  camBtn.addEventListener('click', async () => {
+    if (camStream) { stopCamera(); statusMeta.textContent = 'Camera stopped.'; return; }
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      camVideo = document.createElement('video');
+      camVideo.srcObject = camStream;
+      camVideo.muted = true;
+      camVideo.playsInline = true;
+      await camVideo.play();
+      camBtn.textContent = 'Stop Camera';
+      scanBtn.style.display = 'inline-flex';
+      statusMeta.textContent = 'Live camera active. Position grooves inside the cyan box, then tap Start Scan while slowly turning the record.';
+      camLoop();
+    } catch (e) {
+      statusMeta.textContent = `Camera access failed (${e.message}). Requires HTTPS and camera permission.`;
+    }
+  });
+
+  scanBtn.addEventListener('click', () => {
+    if (!camScanning) {
+      liveStitched = [];
+      livePrevCentered = null;
+      liveFrameCount = 0;
+      camScanning = true;
+      scanBtn.textContent = 'Stop & Decode';
+    } else {
+      camScanning = false;
+      scanBtn.textContent = 'Start Scan';
+      if (liveStitched.length > 64 && liveFrameSw > 0) {
+        const pxPerCm = liveFrameSw / (Number(fovSlider.value) / 10.0);
+        finalizeAudioFromTrace(Float32Array.from(liveStitched), pxPerCm);
+        statusMeta.textContent = `Live scan decoded: ${liveFrameCount} frames (${liveStitched.length.toLocaleString()} px). Tap Play Groove Audio.`;
+      } else {
+        statusMeta.textContent = 'Too few groove pixels captured. Hold steady under angled light and turn the record slowly.';
+      }
+    }
+  });
+
+  fileInput.addEventListener('change', () => { stopCamera(); if (fileInput.files[0]) loadImageFile(fileInput.files[0]); });
+  videoInput.addEventListener('change', () => { stopCamera(); if (videoInput.files[0]) processVideoFile(videoInput.files[0]); });
   synthBtn.addEventListener('click', loadSyntheticGroove);
+  synthVidBtn.addEventListener('click', runSyntheticSpinDemo);
   playBtn.addEventListener('click', () => playAudio(false));
   loopBtn.addEventListener('click', () => playAudio(true));
   wavBtn.addEventListener('click', downloadWav);
